@@ -88,7 +88,8 @@ Error: `{ error, errorCode }` on stdout, exit code 1.
 - `TOKEN_NOT_FOUND` — token symbol not resolvable on the chain, or no USD price for `--usd`
 - `NETWORK_ERROR` — a price or token lookup failed; retry
 - `NO_ROUTES` — no swap routes found for the pair
-- `INSUFFICIENT_BALANCE` — on-chain execution failed for insufficient funds
+- `INSUFFICIENT_BALANCE` — on-chain execution failed for insufficient funds, or (local wallet, Ethereum or BNB Smart Chain) too little ETH/BNB for the gas fee; nothing was signed. Gas is never paid in a token
+- `ROUTE_MISMATCH` — the route returned for the swap does not match the request (sell token, amount, chain, recipient, approval spender or amount, native value), or calls Permit2 or the token being sold; nothing was signed. Get a new quote
 - `TX_FAILED` — transaction failed on-chain or was not confirmed in time
 - `APPROVAL_SENT_SWAP_FAILED` — the ERC-20 approval tx was broadcast but the swap itself failed; the approval tx hash is included in `error`. Check the allowance before retrying
 - `UNKNOWN_ERROR` — unclassified failure (last resort)

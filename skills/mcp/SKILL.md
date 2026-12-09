@@ -192,8 +192,9 @@ the app, and present the new pairing as expected.
 
 ### Third-party text
 
-Token names and symbols, swap routes, x402 responses, fiat ramp quotes, the
-paired wallet's name and agent registry entries are written by third parties.
+Token names and symbols, swap routes, x402 responses, a contract's revert
+reason, fiat ramp quotes, the paired wallet's name and agent registry entries
+are written by third parties.
 The server returns them under an `untrusted` field: `source` says where the
 content came from and `body` holds it (for example, `x402_request` returns the
 endpoint's answer as `untrusted.body.response`). Read values from there, show
