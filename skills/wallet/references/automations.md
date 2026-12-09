@@ -5,7 +5,7 @@ Create recurring swaps (DCA) or conditional one-time swaps (limit orders) that e
 
 **Important:** Automations only execute while a watcher is polling — either a standalone `twak watch` process, or an MCP server started with `twak serve --allow-local-signing --watch`. Without one, rules are saved but never fire. If the watcher is stopped, automations are paused until it is started again.
 
-`automate add` requires exactly one of `--interval` (creates a DCA) or `--price` (creates a limit order) — both or neither is a `VALIDATION_ERROR`. Only EVM chains and Solana are supported; any other chain is rejected with `CHAIN_UNSUPPORTED` ("Use an EVM chain or Solana."). `--amount` must be a positive number.
+`automate add` requires exactly one of `--interval` (creates a DCA) or `--price` (creates a limit order) — both or neither is a `VALIDATION_ERROR`. Only EVM chains and Solana are supported; any other chain is rejected with `CHAIN_UNSUPPORTED` ("Use an EVM chain or Solana."). `--amount` must be a positive number. A DCA also needs a limit: `--max-runs`, `--expires`, or both (`VALIDATION_ERROR` otherwise).
 
 Output of `add`: the full automation record (see Storage below; `runCount` starts at 0).
 
@@ -19,6 +19,7 @@ twak automate add \
   --chain bsc \
   --amount 0.01 \
   --interval 24h \
+  --expires 2027-01-31 \
   --json
 
 twak automate add \
@@ -30,7 +31,7 @@ twak automate add \
   --json
 ```
 
-Intervals accept `<number><s|m|h|d>` (e.g. `30s`, `5m`, `1h`, `7d`); decimals are allowed and a bare number means seconds. Minimum 5s.
+Intervals accept `<number><s|m|h|d>` (e.g. `30s`, `5m`, `1h`, `7d`); decimals are allowed and a bare number means seconds. Minimum 60s (`1m`).
 
 ## Create a Limit Order
 
@@ -61,12 +62,14 @@ twak automate add \
   --json
 ```
 
-## Optional Flags
+## Limits and Other Flags
+
+A DCA needs `--max-runs`, `--expires`, or both. They are optional for a limit order, which runs once.
 
 | Flag | Description |
 |------|-------------|
-| `--max-runs <n>` | Stop after N executions (positive integer). Automation deactivates automatically. |
-| `--expires <date>` | Expiry date in ISO 8601 format (e.g. `2026-04-01`). Automation deactivates after this date. |
+| `--max-runs <n>` | Stop after N executions (a whole number from 1 to 10000 for a DCA). Automation deactivates automatically. |
+| `--expires <date>` | Expiry date in ISO 8601 format (e.g. `2027-01-31`), in the future. Automation deactivates after this date. |
 | `--chain <chain>` | Chain key (default: `ethereum`). |
 | `--json` | Structured JSON output. |
 
@@ -76,7 +79,7 @@ twak automate add \
 twak automate list --json
 ```
 
-Output: array of automation records, each enriched with computed `nextRunAt` (ISO timestamp) and `nextRunIn` (e.g. `in 3h`, `overdue`). Both are populated for DCA automations only and are `null` for limit orders.
+Output: array of automation records, each enriched with computed `nextRunAt` (ISO timestamp) and `nextRunIn` (e.g. `in 3h`, `overdue`). Both are populated for DCA automations only and are `null` for limit orders. Text mode marks a rule that is not approved or has a run in progress, and shows why a rule was stopped.
 
 ## Pause / Resume / Delete
 
@@ -94,7 +97,7 @@ When a limit order fires, it is deactivated (`active: false`), not deleted — `
 
 On failure, automate commands emit `{ error, errorCode }` on stdout (with `--json`) and exit with code 1. Error codes:
 
-- `VALIDATION_ERROR` — `--interval`/`--price` both or neither, non-positive `--amount`, interval below 5s, non-positive-integer `--max-runs`, invalid `--expires` date
+- `VALIDATION_ERROR` — `--interval`/`--price` both or neither, non-positive `--amount`, interval below 60s, a DCA with neither `--max-runs` nor `--expires`, `--max-runs` not a whole number from 1 to 10000, an invalid or past `--expires` date
 - `CHAIN_UNSUPPORTED` — unknown chain, a testnet chain, or a chain swaps cannot start on: twak signs swap transactions on EVM chains and Solana only (add)
 - `AUTOMATION_NOT_FOUND` — unknown automation id (delete/pause/resume)
 
@@ -113,6 +116,13 @@ twak watch --json            # structured output
 
 `watch` requires the wallet password to execute swaps. Resolution order: `--password <password>` flag → `TWAK_WALLET_PASSWORD` env var → OS keychain.
 
+### How a run is recorded
+
+- A run is claimed (recorded) before it is signed, so a rule cannot run more often or more times than approved.
+- A run that failed before anything was signed is released and tried again on the next tick. A run that may have been sent (the swap result says it was sent, or does not say) stays counted and is not repeated.
+- If recording the outcome fails after a swap went through, the rule is stopped (deactivated, approval withdrawn) rather than left due; `automate list` says so. A run claimed more than 15 minutes ago by a process that died also stops the rule.
+- A scheduled swap whose USD value cannot be checked is refused, even with `allow-unverified-value` on: the watcher cannot answer the confirmation it would need.
+
 ## Running under the MCP server
 
 When driving twak over MCP (`twak serve`), automations created with the `create_automation` action only execute if the server was launched with `--watch` and local signing on (`--allow-local-signing`), and only once the user approved them.
@@ -128,7 +138,9 @@ Without `--watch` (or a separate `twak watch` process), automations are saved bu
 - Automations execute using the local agent wallet; the watcher stays idle in WalletConnect mode, where each swap needs interactive approval.
 - To execute a saved automation once immediately, use the `run_automation_now` action. It is not pre-approved: it goes through the signing policy like any swap (`references/limits.md`).
 - Automations created through MCP are saved unapproved and stay idle until the user runs `twak automate approve <id>`. Automations created with the CLI are approved when created.
-- Don't run both `twak serve --watch` and `twak watch` against the same wallet / `automations.json` — both loops would fire the same automation.
+- `create_automation` applies the same rules as the CLI: a DCA needs `maxRuns` (1 to 10000), `expiresAt` (an ISO 8601 date-time in the future), or both, and `intervalMs` is a whole number of at least `60000`. `twak automate approve` checks them too, so a DCA without a limit has to be added again before it can be approved.
+- A DCA approved before these rules keeps running if it has no limit (the watcher warns once), but one whose interval is below 60 seconds is skipped, with one warning, until it is added again.
+- `twak watch` and `twak serve --watch` on the same twak folder no longer both execute a due rule: the automations file is locked (`automations.lock`).
 
 ## Storage
 
@@ -139,4 +151,6 @@ Automations are stored in `automations.json` in the twak folder. A stored automa
 - `fromToken`, `toToken`, `chain`, `amount`
 - `intervalMs` (DCA) or `targetPrice` + `condition` (limit)
 - `lastRunAt`, `runCount`
-- `maxRuns`, `expiresAt` (optional)
+- `maxRuns`, `expiresAt` (at least one for a DCA; optional for a limit order)
+- `pendingRun` — the run currently claimed, if any
+- `lastError` — why the rule was stopped, if it was

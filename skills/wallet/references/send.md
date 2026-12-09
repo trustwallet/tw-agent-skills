@@ -110,8 +110,8 @@ With `--json`, errors emit a single `{ error, errorCode }` object to stdout and 
 | `ENS_MISMATCH` | Resolved address differs from `--confirm-to` pin |
 | `TOKEN_NOT_FOUND` | Token could not be resolved on the target chain |
 | `USD_LIMIT_EXCEEDED` | Estimated USD value exceeds `--max-usd` |
-| `INSUFFICIENT_BALANCE` | Broadcast rejected for insufficient funds |
-| `NETWORK_ERROR` | Network/connection failure during broadcast |
+| `INSUFFICIENT_BALANCE` | Broadcast rejected for insufficient funds, or (local wallet, Ethereum or BNB Smart Chain) too little ETH/BNB for the gas fee. Nothing is signed: fund the wallet with the native coin. Gas is never paid in a token. |
+| `NETWORK_ERROR` | Network/connection failure during broadcast, or the native balance needed for the gas check could not be read |
 | `BROADCAST_FAILED` | RPC/broadcast rejected the transaction |
 | `SIGN_FAILED` | Signing failed |
 | `RATE_LIMITED` | API returned HTTP 429 |
