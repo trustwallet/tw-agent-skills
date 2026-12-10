@@ -86,7 +86,7 @@ Error: `{ error, errorCode }` on stdout, exit code 1.
 - `USD_VALUE_UNVERIFIED` — twak cannot value the source token (no price, or `--decimals` supplied) and the user has not allowed unverified values
 - `CHAIN_UNSUPPORTED` — unknown chain or unknown coin ID in an asset-ID token, a testnet chain, or a source chain twak cannot sign swaps for (only EVM chains and Solana; `--quote-only` still quotes any route)
 - `TOKEN_NOT_FOUND` — token symbol not resolvable on the chain, or no USD price for `--usd`
-- `NETWORK_ERROR` — a price or token lookup failed; retry
+- `NETWORK_ERROR` — price fetch failed for `--usd`, or the quote call to `https://tws.trustwallet.com` returned HTTP 401 or 403. The 401/403 message says to check the API key. A working `twak price` does not send that key on its own request, so it does not show the quote will succeed. With no stored key, `price` and the quote both exit `CREDENTIALS_MISSING`.
 - `NO_ROUTES` — no swap routes found for the pair
 - `INSUFFICIENT_BALANCE` — on-chain execution failed for insufficient funds, or (local wallet, Ethereum or BNB Smart Chain) too little ETH/BNB for the gas fee; nothing was signed. Gas is never paid in a token
 - `ROUTE_MISMATCH` — the route returned for the swap does not match the request (sell token, amount, chain, recipient, approval spender or amount, native value), or calls Permit2 or the token being sold; nothing was signed. Get a new quote
